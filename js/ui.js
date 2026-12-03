@@ -74,8 +74,14 @@ export function modal(title, body, actions = []) {
 
 export function pickFiles(accept = 'image/*', multiple = true) {
   return new Promise(res => {
-    const i = h('input', { type: 'file', accept, multiple });
-    i.addEventListener('change', () => res([...i.files]));
+    // Android Chrome can drop the change event of a file input that is not in the page, so attach it.
+    const i = h('input', { type: 'file', accept, style: 'position:fixed;left:-9999px;opacity:0' });
+    if (multiple) i.multiple = true;
+    document.body.append(i);
+    let done = false;
+    const finish = files => { if (done) return; done = true; i.remove(); res(files); };
+    i.addEventListener('change', () => finish([...(i.files || [])]));
+    i.addEventListener('cancel', () => finish([]));
     i.click();
   });
 }

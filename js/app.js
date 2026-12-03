@@ -208,7 +208,7 @@ async function locationEditor(id) {
     if (tab === 'refs') {
       body.append(section('Reference photos', h('p', { class: 'muted small' }, 'Upload a master photo plus any other views of the same place: reverse, sides, corners, floor plan, details. Tag each one with the view it shows.'),
         row(btn('+ Add photos', async () => {
-          const files = await pickFiles(); for (const f of files) { const b = await store.normalizeImage(f); const imageId = await store.putBlob(b); loc.refs.push({ imageId, view: loc.refs.some(r => r.view === 'master') ? 'detail' : 'master', note: '' }); }
+          const files = await pickFiles(); if (files.length) toast(`Adding ${files.length} photo${files.length > 1 ? 's' : ''}…`); for (const f of files) { let b; try { b = await store.normalizeImage(f); } catch (e) { toast(e.message, 'err'); continue; } const imageId = await store.putBlob(b); loc.refs.push({ imageId, view: loc.refs.some(r => r.view === 'master') ? 'detail' : 'master', note: '' }); }
           await store.putDoc(loc); drawPanel(); rebuild();
         }, 'pri'))));
       const grid = h('div', { class: 'refgrid' });
@@ -343,7 +343,7 @@ async function characterEditor(id) {
     body.append(section('Identity', txt('Name', c.name, v => { c.name = v; save(); }),
       h('div', { class: 'sheet' }, c.sheetId ? h('img', { src: await store.blobURL(c.sheetId) }) : h('div', { class: 'empty small' }, 'No reference sheet yet')),
       row(btn(c.sheetId ? 'Replace master sheet' : '+ Upload master reference sheet', async () => { const [f] = await pickFiles('image/*', false); if (!f) return; c.sheetId = await store.putBlob(await store.normalizeImage(f, 2048)); await store.putDoc(c); draw(); }, 'pri'),
-        btn('+ Extra refs (face close-up, wardrobe…)', async () => { const fs = await pickFiles(); for (const f of fs) c.extraRefs.push(await store.putBlob(await store.normalizeImage(f, 1536))); await store.putDoc(c); draw(); })),
+        btn('+ Extra refs (face close-up, wardrobe…)', async () => { const fs = await pickFiles(); for (const f of fs) { try { c.extraRefs.push(await store.putBlob(await store.normalizeImage(f, 1536))); } catch (e) { toast(e.message, 'err'); } } await store.putDoc(c); draw(); })),
       h('div', { class: 'refgrid' }, await Promise.all((c.extraRefs || []).map(async r => h('div', { class: 'ref' }, h('img', { src: await store.blobURL(r) }), btn('Remove', () => { c.extraRefs = c.extraRefs.filter(x => x !== r); save(); draw(); }, 'ghost small')))))));
     body.append(section('Body & look',
       row(num('Height (m)', c.height, v => { c.height = v; save(); }, { step: 0.01 }), color('Proxy wardrobe colour', c.color, v => { c.color = v; save(); }), color('Skin', c.skin, v => { c.skin = v; save(); }), color('Hair', c.hair, v => { c.hair = v; save(); })),
@@ -827,6 +827,8 @@ async function storyboard(prodId, sceneIdx) {
 // ---------- boot ----------
 (async () => {
   const s = await store.kvGet('settings'); if (s) settings = { ...settings, ...s, keys: { ...(s.keys || {}) }, models: { ...(s.models || {}) } };
+  // Never fail silently: show any error from a button action as a message.
+  window.addEventListener('unhandledrejection', e => toast(String(e.reason?.message || e.reason || 'Something went wrong'), 'err'));
   if (!window.RAVEN_SINGLE && 'serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => { });
   route();
 })();

@@ -79,13 +79,34 @@ export async function blobToDataURL(blob) {
 export async function dataURLToBlob(u) { return (await fetch(u)).blob(); }
 
 // Downscale an uploaded image so local storage and API payloads stay reasonable.
+// Decode a photo from the phone. createImageBitmap first (fast, applies EXIF rotation),
+// then an <img> element as a fallback; HEIC photos cannot be decoded by Chrome on Android.
+async function decodeImage(file) {
+  try { return await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch (e) { /* fall back */ }
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image(); img.decoding = 'async'; img.src = url;
+    await img.decode();
+    return img;
+  } catch (e) {
+    const heic = /heic|heif/i.test(file.type) || /\.(heic|heif)$/i.test(file.name || '');
+    throw new Error(heic
+      ? `"${file.name}" is a HEIC photo, which the browser can't read. In Samsung Camera turn off Settings → Advanced picture options → High efficiency pictures, or share/save the photo as JPG.`
+      : `Couldn't read "${file.name || 'this file'}" as an image. Use a JPG or PNG.`);
+  } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
+}
 export async function normalizeImage(file, maxSide = 2048, type = 'image/jpeg', q = 0.9) {
-  const bmp = await createImageBitmap(file);
-  const s = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
+  const bmp = await decodeImage(file);
+  const bw = bmp.width || bmp.naturalWidth, bh = bmp.height || bmp.naturalHeight;
+  if (!bw || !bh) throw new Error(`"${file.name || 'This file'}" looks empty.`);
+  const s = Math.min(1, maxSide / Math.max(bw, bh));
   const c = document.createElement('canvas');
-  c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
+  c.width = Math.round(bw * s); c.height = Math.round(bh * s);
   c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-  return new Promise(r => c.toBlob(r, type, q));
+  if (bmp.close) bmp.close();
+  const out = await new Promise(r => c.toBlob(r, type, q));
+  if (!out) throw new Error('The phone ran out of memory while preparing this image. Try a smaller photo.');
+  return out;
 }
 
 // Whole-library backup / restore (JSON with embedded images).
