@@ -827,6 +827,6 @@ async function storyboard(prodId, sceneIdx) {
 // ---------- boot ----------
 (async () => {
   const s = await store.kvGet('settings'); if (s) settings = { ...settings, ...s, keys: { ...(s.keys || {}) }, models: { ...(s.models || {}) } };
-  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => { });
+  if (!window.RAVEN_SINGLE && 'serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => { });
   route();
 })();
